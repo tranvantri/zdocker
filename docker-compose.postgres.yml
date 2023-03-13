@@ -1,0 +1,92 @@
+# For more information: https://laravel.com/docs/sail
+version: '3'
+
+services:
+  nginx:
+    container_name: metafox-postgres-nginx
+    image: bitnami/nginx:latest
+    restart: always
+    ports:
+      - 80:8080
+    volumes:
+      - .:/app
+      - ./zdocker/nginx/vhost-metafox.conf:/opt/bitnami/nginx/conf/server_blocks/vhost-metafox.conf
+      - ./zdocker/nginx/certs:/opt/bitnami/nginx/conf/bitnami/certs
+    privileged: true
+    networks:
+      - metafox-app-tier
+
+  database:
+    image: foxsystem/postgres:13.2
+    container_name: metafox-postgres-database
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD: "${MFOX_DAT_PW}"
+      POSTGRES_USER: "${MFOX_DAT_USR}"
+      POSTGRES_DB: "${MFOX_DAT_DBNAME}"
+      POSTGRES_MAX_CONNECTIONS: 300
+      POSTGRES_SHARED_BUFFERS: 256MB
+    volumes:
+      - ./zdocker/db/postgres_data:/var/lib/postgresql/data
+    networks:
+      - metafox-app-tier
+
+  php-fpm:
+    # build: ./zdocker
+    # image: foxsystem/phpfox-fpm:7.4-laravel-xdebug
+    image: foxsystem/metafox-fpm:dev-v1.2.2
+    container_name: metafox-postgres-php-fpm
+    restart: always
+    privileged: true
+    environment:
+      XDEBUG_MODE: coverage
+    volumes:
+      - .:/app
+    networks:
+      - metafox-app-tier
+
+  redis:
+    container_name: metafox-postgres-redis
+    image: 'bitnami/redis:latest'
+    restart: always
+    #    ports:
+    #      - 6379:6379
+    environment:
+      - ALLOW_EMPTY_PASSWORD=yes
+    networks:
+      - metafox-app-tier
+
+  rabbitmq:
+    container_name: metafox-postgres-rabbitmq
+    image: "rabbitmq:3-management"
+    #    ports:
+    #      - "5672:5672"
+    #      - "15672:15672"
+    volumes:
+      - 'rabbitmq_data:/bitnami'
+    networks:
+      - metafox-app-tier
+
+  meilisearch:
+    container_name: metafox-postgres-meilisearch
+    #image: getmeili/meilisearch
+    image: metamehta/meilisearch-arm64
+    command: ./meilisearch --master-key=masterKey --no-analytics=true
+    #    ports:
+    #      - target: 7700
+    #        published: 7700
+    #        protocol: tcp
+    networks:
+      - metafox-app-tier
+
+volumes:
+  rabbitmq_data:
+    driver: local
+#  postgres_data:
+#    driver: local
+
+networks:
+  metafox-app-tier:
+    driver: bridge

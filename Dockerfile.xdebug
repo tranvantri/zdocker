@@ -1,0 +1,44 @@
+FROM bitnami/php-fpm:7.4.13
+
+RUN install_packages autoconf build-essential pkg-config \
+    libmemcached-dev libmemcached11 libmemcachedutil2 libhashkit2 zlib1g-dev libzip-dev
+
+RUN pecl channel-update pear.php.net
+RUN pecl install memcached redis
+
+RUN echo 'debconf debconf/frontend select Noninteractive' | debconf-set-selections
+RUN apt-get update -y && apt-get upgrade -y && apt-get install apt-utils -y
+
+# Install zip unzip, vim, dialog, Zend OPcache, MySQL Client, GDB, rsync, ffmpeg, openssh client.
+RUN apt-get install zip unzip vim dialog php-opcache mariadb-client git gdb rsync ffmpeg openssh-client php-redis php-pgsql -y
+
+#ENV NODE_VERSION=12.6.0
+#
+#RUN curl -o- https://raw.githubusercontent.com/creationix/nvm/v0.34.0/install.sh | bash
+#ENV NVM_DIR=/root/.nvm
+#RUN . "$NVM_DIR/nvm.sh" && nvm install ${NODE_VERSION}
+#RUN . "$NVM_DIR/nvm.sh" && nvm use v${NODE_VERSION}
+#RUN . "$NVM_DIR/nvm.sh" && nvm alias default v${NODE_VERSION}
+#ENV PATH="/root/.nvm/versions/node/v${NODE_VERSION}/bin/:${PATH}"
+#RUN hash -r
+#RUN node --version
+#RUN npm --version
+#RUN npm install --global lerna
+#RUN npm install --global yarn
+
+# Setting modules.
+RUN cd /opt/bitnami/php/etc/conf.d && echo "extension=memcached.so" > 02-memcached.ini
+RUN cd /opt/bitnami/php/etc/conf.d && echo "extension=redis.so" > 01-redis.ini
+RUN cd /opt/bitnami/php/etc/conf.d && echo "extension=pdo_pgsql.so" > 04-postgres.ini
+
+# Install composer
+RUN curl -sS https://getcomposer.org/installer -o composer-setup.php
+RUN php composer-setup.php --install-dir=/usr/local/bin --filename=composer
+RUN mv /usr/local/bin/composer /opt/bitnami/php/bin/composer
+
+COPY ./auth.json /root/.composer/auth.json
+COPY ./php/php.ini /opt/bitnami/php/etc/php.ini
+
+# XDebug
+RUN pecl install xdebug
+COPY ./php/extensions/xdebug.ini /opt/bitnami/php/etc/conf.d/04-xdebug.ini

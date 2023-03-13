@@ -1,0 +1,90 @@
+# For more information: https://laravel.com/docs/sail
+version: '3'
+
+services:
+  nginx:
+    container_name: metafox-mysql-nginx
+    image: bitnami/nginx:latest
+    restart: always
+    ports:
+      - 80:8080
+    volumes:
+      - .:/app
+      - ./zdocker/nginx/vhost-metafox.conf:/opt/bitnami/nginx/conf/server_blocks/vhost-metafox.conf
+      - ./zdocker/nginx/certs:/opt/bitnami/nginx/conf/bitnami/certs
+    privileged: true
+    networks:
+      - metafox-app-tier-mysql
+
+  database:
+    container_name: metafox-mysql-database
+    image: mariadb:10.5.8
+    restart: always
+    ports:
+      - 3306:3306
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MFOX_DAT_PW}"
+      MYSQL_USER: "${MFOX_DAT_USR}"
+      MYSQL_PASSWORD: "${MFOX_DAT_PW}"
+      MYSQL_DATABASE: "${MFOX_DAT_DBNAME}"
+    volumes:
+      - ./zdocker/db/mysql_data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password --innodb-use-native-aio=0 --skip-name-resolve
+    networks:
+      - metafox-app-tier-mysql
+
+  php-fpm:
+    image: foxsystem/metafox-fpm:dev-v1.2.2
+    container_name: metafox-mysql-php-fpm
+    restart: always
+    privileged: true
+    environment:
+      XDEBUG_MODE: coverage
+    volumes:
+      - .:/app
+    networks:
+      - metafox-app-tier-mysql
+
+  redis:
+    container_name: metafox-mysql-redis
+    image: 'bitnami/redis:latest'
+    restart: always
+#    ports:
+#      - 6379:6379
+    environment:
+      - ALLOW_EMPTY_PASSWORD=yes
+    networks:
+      - metafox-app-tier-mysql
+
+  rabbitmq:
+    container_name: metafox-mysql-rabbitmq
+    image: "rabbitmq:3-management"
+#    ports:
+#      - "5672:5672"
+#      - "15672:15672"
+    volumes:
+      - 'laravel_mysql_rabbitmq_data:/bitnami'
+    networks:
+      - metafox-app-tier-mysql
+
+  meilisearch:
+    container_name: metafox-mysql-meilisearch
+    #image: getmeili/meilisearch
+    image: metamehta/meilisearch-arm64
+    command: ./meilisearch --master-key=masterKey --no-analytics=true
+    #    ports:
+    #      - target: 7700
+    #        published: 7700
+    #        protocol: tcp
+    networks:
+      - metafox-app-tier-mysql
+
+volumes:
+  laravel_mysql_rabbitmq_data:
+    driver: local
+#  postgres_data:
+#    driver: local
+
+networks:
+  metafox-app-tier-mysql:
+    driver: bridge
